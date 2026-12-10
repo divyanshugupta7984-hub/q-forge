@@ -17,6 +17,7 @@ input{padding:10px;font-size:16px;width:60%;max-width:280px;border-radius:6px;bo
 .bar span{width:70px;text-align:right;padding-right:6px}
 .bar i{display:block;height:14px;background:#5ff;border-radius:3px}
 #msg{color:#9cf;font-size:14px;min-height:20px}
+#bloch{display:flex;justify-content:center;flex-wrap:wrap;margin-top:10px}
 </style>
 </head>
 <body>
@@ -33,9 +34,11 @@ input{padding:10px;font-size:16px;width:60%;max-width:280px;border-radius:6px;bo
   <button id="share">Copy link</button>
 </div>
 <div id="out"></div>
+<div id="bloch"></div>
 <script type="module">
 import { Quantum } from './quantum.js';
 import { parse } from './copilot.js';
+import { blochVectors, drawBloch } from './bloch.js';
 
 const N = 3, C = 7;
 let tool = 'H', pend = null;
@@ -89,7 +92,7 @@ function simulate() {
     const c = col.indexOf('C'), t = col.indexOf('T');
     if (c >= 0 && t >= 0) q.CNOT(c, t);
   }
-  return Array.from({ length: 1 << N }, (_, i) => q.prob(i));
+  return q;
 }
 
 function render() {
@@ -110,13 +113,22 @@ function render() {
       gEl.appendChild(d);
     }
   }
+  const q = simulate();
   const out = document.getElementById('out');
   out.innerHTML = '';
-  simulate().forEach((p, i) => {
+  Array.from({ length: 1 << N }, (_, i) => q.prob(i)).forEach((p, i) => {
     const row = document.createElement('div');
     row.className = 'bar';
     row.innerHTML = `<span>|${i.toString(2).padStart(N, '0')}⟩</span><i style="width:${p * 200}px"></i>&nbsp;${(p * 100).toFixed(1)}%`;
     out.appendChild(row);
+  });
+  const bEl = document.getElementById('bloch');
+  bEl.innerHTML = '';
+  blochVectors(q, N).forEach((v, i) => {
+    const cv = document.createElement('canvas');
+    cv.width = cv.height = 130;
+    bEl.appendChild(cv);
+    drawBloch(cv, v, 'q' + i);
   });
 }
 

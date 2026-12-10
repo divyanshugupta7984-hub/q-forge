@@ -1,0 +1,119 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Q-Forge</title>
+<style>
+body{font-family:sans-serif;background:#0b1020;color:#eee;margin:0;padding:12px;text-align:center}
+#grid{display:inline-grid;gap:4px;margin:10px 0}
+.cell{width:42px;height:42px;border:1px solid #345;border-radius:6px;display:flex;align-items:center;justify-content:center;font-weight:bold;background:#141b34}
+.cell.g{background:#3b6cf6}
+.lbl{width:34px;line-height:42px;color:#89a}
+button{padding:10px 14px;margin:3px;font-size:16px;border-radius:6px;border:0;background:#222c52;color:#eee}
+button.on{background:#3b6cf6}
+.bar{display:flex;align-items:center;margin:3px auto;max-width:380px;font-size:13px}
+.bar span{width:70px;text-align:right;padding-right:6px}
+.bar i{display:block;height:14px;background:#5ff;border-radius:3px}
+</style>
+</head>
+<body>
+<h2>Q-Forge ⚛️</h2>
+<div id="tools"></div>
+<div id="grid"></div>
+<div>
+  <button id="clr">Clear</button>
+  <button id="share">Copy link</button>
+</div>
+<div id="out"></div>
+<script type="module">
+import { Quantum } from './quantum.js';
+
+const N = 3, C = 7;
+let tool = 'H', pend = null;
+let grid = Array.from({ length: C }, () => Array(N).fill(null));
+
+try {
+  const g = JSON.parse(atob(location.hash.slice(1)));
+  if (Array.isArray(g) && g.length === C && g.every(c => Array.isArray(c) && c.length === N)) grid = g;
+} catch (e) {}
+
+const tools = ['H', 'X', 'Z', 'CNOT', 'Erase'];
+const toolsEl = document.getElementById('tools');
+tools.forEach(t => {
+  const b = document.createElement('button');
+  b.textContent = t;
+  b.onclick = () => { tool = t; pend = null; render(); };
+  b.dataset.t = t;
+  toolsEl.appendChild(b);
+});
+
+function click(c, r) {
+  const old = grid[c][r];
+  if (old === 'C' || old === 'T') grid[c] = grid[c].map(v => (v === 'C' || v === 'T') ? null : v);
+  if (tool === 'Erase') {
+    grid[c][r] = null;
+  } else if (tool === 'CNOT') {
+    if (pend && pend.c === c && pend.r !== r) {
+      grid[c][r] = 'T'; pend = null;
+    } else {
+      grid[c] = grid[c].map(v => (v === 'C' || v === 'T') ? null : v);
+      grid[c][r] = 'C'; pend = { c, r };
+    }
+  } else {
+    grid[c][r] = tool;
+  }
+  render();
+}
+
+function simulate() {
+  const q = new Quantum(N);
+  for (const col of grid) {
+    col.forEach((g, r) => { if (g === 'H') q.H(r); if (g === 'X') q.X(r); if (g === 'Z') q.Z(r); });
+    const c = col.indexOf('C'), t = col.indexOf('T');
+    if (c >= 0 && t >= 0) q.CNOT(c, t);
+  }
+  return Array.from({ length: 1 << N }, (_, i) => q.prob(i));
+}
+
+function render() {
+  toolsEl.querySelectorAll('button').forEach(b => b.classList.toggle('on', b.dataset.t === tool));
+  const gEl = document.getElementById('grid');
+  gEl.style.gridTemplateColumns = `34px repeat(${C},42px)`;
+  gEl.innerHTML = '';
+  for (let r = 0; r < N; r++) {
+    const l = document.createElement('div');
+    l.className = 'lbl'; l.textContent = 'q' + r;
+    gEl.appendChild(l);
+    for (let c = 0; c < C; c++) {
+      const v = grid[c][r];
+      const d = document.createElement('div');
+      d.className = 'cell' + (v ? ' g' : '');
+      d.textContent = v === 'C' ? '●' : v === 'T' ? '⊕' : (v || '');
+      d.onclick = () => click(c, r);
+      gEl.appendChild(d);
+    }
+  }
+  const out = document.getElementById('out');
+  out.innerHTML = '';
+  simulate().forEach((p, i) => {
+    const row = document.createElement('div');
+    row.className = 'bar';
+    row.innerHTML = `<span>|${i.toString(2).padStart(N, '0')}⟩</span><i style="width:${p * 200}px"></i>&nbsp;${(p * 100).toFixed(1)}%`;
+    out.appendChild(row);
+  });
+}
+
+document.getElementById('clr').onclick = () => {
+  grid = Array.from({ length: C }, () => Array(N).fill(null)); pend = null; render();
+};
+document.getElementById('share').onclick = e => {
+  location.hash = btoa(JSON.stringify(grid));
+  navigator.clipboard?.writeText(location.href).catch(() => {});
+  e.target.textContent = 'Copied!';
+  setTimeout(() => e.target.textContent = 'Copy link', 1500);
+};
+render();
+</script>
+</body>
+</html>

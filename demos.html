@@ -1,0 +1,159 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Q-Forge Demos</title>
+<style>
+body{font-family:sans-serif;background:#0b1020;color:#eee;margin:0;padding:12px;text-align:center}
+button,select{padding:10px 14px;margin:3px;font-size:16px;border-radius:6px;border:0;background:#222c52;color:#eee}
+button.on{background:#3b6cf6}
+.bar{display:flex;align-items:center;margin:3px auto;max-width:380px;font-size:13px}
+.bar span{width:70px;text-align:right;padding-right:6px}
+.bar i{display:block;height:14px;background:#5ff;border-radius:3px}
+.bar i.t{background:#ff5}
+#bloch{display:flex;justify-content:center;flex-wrap:wrap;margin-top:10px}
+#info{color:#9cf;min-height:22px}
+a{color:#9cf}
+</style>
+</head>
+<body>
+<h2>Q-Forge Demos ⚛️</h2>
+<div>
+  <button id="tg" class="on">Grover search</button>
+  <button id="tq">QFT</button>
+</div>
+
+<div id="gp">
+  <p>Pick the hidden answer, then tap Step.</p>
+  <select id="gt"></select>
+  <button id="step">Step ▶</button>
+  <button id="rst">Reset</button>
+</div>
+<div id="qp" style="display:none">
+  <p>Pick an input number and watch the qubits rotate.</p>
+  <select id="qk"></select>
+</div>
+
+<p id="info"></p>
+<div id="out"></div>
+<div id="bloch"></div>
+<p><a href="index.html">← Back to the circuit builder</a></p>
+
+<script type="module">
+import { Quantum } from './quantum.js';
+import { blochVectors, drawBloch } from './bloch.js';
+
+const N = 3, S = 1 << N;
+const bin = i => i.toString(2).padStart(N, '0');
+let mode = 'g', target = 5, steps = 0, input = 1;
+
+function fill(sel, val) {
+  for (let i = 0; i < S; i++) {
+    const o = document.createElement('option');
+    o.value = i; o.textContent = `|${bin(i)}⟩`;
+    sel.appendChild(o);
+  }
+  sel.value = val;
+}
+fill(document.getElementById('gt'), target);
+fill(document.getElementById('qk'), input);
+
+function grover(n) {
+  const q = new Quantum(N);
+  for (let t = 0; t < N; t++) q.H(t);
+  for (let s = 0; s < n; s++) {
+    q.re[target] *= -1; q.im[target] *= -1;
+    for (let t = 0; t < N; t++) q.H(t);
+    for (let t = 0; t < N; t++) q.X(t);
+    q.re[S - 1] *= -1; q.im[S - 1] *= -1;
+    for (let t = 0; t < N; t++) q.X(t);
+    for (let t = 0; t < N; t++) q.H(t);
+  }
+  return q;
+}
+
+function cphase(q, c, t, th) {
+  const cs = Math.cos(th), sn = Math.sin(th);
+  for (let i = 0; i < S; i++) {
+    if ((i >> c & 1) && (i >> t & 1)) {
+      const r = q.re[i], m = q.im[i];
+      q.re[i] = r * cs - m * sn;
+      q.im[i] = r * sn + m * cs;
+    }
+  }
+}
+
+function swap(q, a, b) {
+  for (let i = 0; i < S; i++) {
+    if ((i >> a & 1) && !(i >> b & 1)) {
+      const j = i ^ (1 << a) ^ (1 << b);
+      [q.re[i], q.re[j]] = [q.re[j], q.re[i]];
+      [q.im[i], q.im[j]] = [q.im[j], q.im[i]];
+    }
+  }
+}
+
+function qft(k) {
+  const q = new Quantum(N);
+  for (let t = 0; t < N; t++) if (k >> t & 1) q.X(t);
+  for (let j = N - 1; j >= 0; j--) {
+    q.H(j);
+    for (let m = j - 1; m >= 0; m--) cphase(q, m, j, Math.PI / 2 ** (j - m));
+  }
+  swap(q, 0, N - 1);
+  return q;
+}
+
+function show() {
+  const out = document.getElementById('out');
+  const bl = document.getElementById('bloch');
+  const info = document.getElementById('info');
+  out.innerHTML = ''; bl.innerHTML = '';
+
+  if (mode === 'g') {
+    const q = grover(steps);
+    for (let i = 0; i < S; i++) {
+      const p = q.prob(i);
+      const row = document.createElement('div');
+      row.className = 'bar';
+      row.innerHTML = `<span>|${bin(i)}⟩</span><i class="${i === target ? 't' : ''}" style="width:${p * 200}px"></i>&nbsp;${(p * 100).toFixed(1)}%`;
+      out.appendChild(row);
+    }
+    const pt = (q.prob(target) * 100).toFixed(1);
+    info.textContent = `Step ${steps} · chance of finding |${bin(target)}⟩: ${pt}%` +
+      (steps === 2 ? ' (best!)' : steps > 2 ? ' (too many steps, it gets worse)' : '');
+  } else {
+    const q = qft(input);
+    const labels = [];
+    blochVectors(q, N).forEach((v, i) => {
+      const cv = document.createElement('canvas');
+      cv.width = cv.height = 130;
+      bl.appendChild(cv);
+      drawBloch(cv, v, 'q' + i);
+      const deg = (Math.atan2(v[1], v[0]) * 180 / Math.PI + 360) % 360;
+      labels.push(`q${i}: ${Math.round(deg)}°`);
+    });
+    info.textContent = `Input |${bin(input)}⟩ → arrow angles: ${labels.join(' · ')}`;
+  }
+}
+
+function setMode(m) {
+  mode = m;
+  document.getElementById('gp').style.display = m === 'g' ? '' : 'none';
+  document.getElementById('qp').style.display = m === 'q' ? '' : 'none';
+  document.getElementById('tg').classList.toggle('on', m === 'g');
+  document.getElementById('tq').classList.toggle('on', m === 'q');
+  show();
+}
+
+document.getElementById('tg').onclick = () => setMode('g');
+document.getElementById('tq').onclick = () => setMode('q');
+document.getElementById('gt').onchange = e => { target = +e.target.value; steps = 0; show(); };
+document.getElementById('qk').onchange = e => { input = +e.target.value; show(); };
+document.getElementById('step').onclick = () => { if (steps < 6) steps++; show(); };
+document.getElementById('rst').onclick = () => { steps = 0; show(); };
+setMode('g');
+</script>
+</body>
+</html>

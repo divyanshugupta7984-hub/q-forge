@@ -45,3 +45,4 @@ export function drawBloch(cv, v, title) {
   ctx.fillText('|0⟩', cx + 16, cy - R - 2);
   ctx.fillText('|1⟩', cx + 16, cy + R + 12);
 }
+import './pwa.js';
